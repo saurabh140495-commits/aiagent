@@ -1,0 +1,143 @@
+/* ============================================================
+   Workforce AI — Centralized Design System Tokens
+   Enterprise Agentic AI SaaS Design Language
+   ============================================================ */
+
+:root {
+  /* Brand & Accent Colors (User-specified palette) */
+  --color-primary: #635BFF;
+  --color-primary-hover: #5248F5;
+  --color-primary-active: #4439E0;
+  --color-primary-soft: rgba(99, 91, 255, 0.08);
+  --color-primary-softer: rgba(99, 91, 255, 0.04);
+  --color-primary-border: rgba(99, 91, 255, 0.24);
+  --color-primary-glow: rgba(99, 91, 255, 0.32);
+
+  --color-secondary: #4169E1;
+  --color-secondary-soft: rgba(65, 105, 225, 0.09);
+
+  /* AI-specific Accents */
+  --color-ai-violet: #7C3AED;
+  --color-ai-violet-soft: rgba(124, 58, 237, 0.09);
+  --color-ai-cyan: #06B6D4;
+  --color-ai-cyan-soft: rgba(6, 182, 212, 0.1);
+  --color-ai-indigo: #4F46E5;
+
+  /* Neutrals */
+  --color-dark: #111827;
+  --color-dark-surface: #0F172A;
+  --color-dark-elevated: #1E293B;
+  --color-dark-border: rgba(255, 255, 255, 0.1);
+  --color-dark-text: #F8FAFC;
+  --color-dark-muted: #94A3B8;
+
+  --color-heading: #172033;
+  --color-text: #334155;
+  --color-body: #64748B;
+  --color-muted: #94A3B8;
+
+  --color-bg: #F8FAFC;
+  --color-bg-subtle: #F1F5F9;
+  --color-card: #FFFFFF;
+  --color-card-hover: #FCFDFF;
+
+  --color-border: #E5E7EB;
+  --color-border-strong: #CBD5E1;
+  --color-border-subtle: #F1F5F9;
+
+  /* Semantic Status */
+  --color-success: #16A34A;
+  --color-success-soft: rgba(22, 163, 74, 0.1);
+  --color-success-border: rgba(22, 163, 74, 0.25);
+  --color-success-text: #15803D;
+
+  --color-warning: #F59E0B;
+  --color-warning-soft: rgba(245, 158, 11, 0.12);
+  --color-warning-border: rgba(245, 158, 11, 0.3);
+  --color-warning-text: #B45309;
+
+  --color-error: #DC2626;
+  --color-error-soft: rgba(220, 38, 38, 0.09);
+  --color-error-border: rgba(220, 38, 38, 0.24);
+  --color-error-text: #B91C1C;
+
+  --color-info: #2563EB;
+  --color-info-soft: rgba(37, 99, 235, 0.09);
+  --color-info-text: #1D4ED8;
+
+  /* Gradients (used selectively) */
+  --gradient-brand: linear-gradient(135deg, #635BFF 0%, #4169E1 100%);
+  --gradient-ai: linear-gradient(135deg, #635BFF 0%, #7C3AED 55%, #06B6D4 100%);
+  --gradient-text: linear-gradient(95deg, #635BFF 0%, #4169E1 52%, #06B6D4 100%);
+  --gradient-dark: linear-gradient(160deg, #0F172A 0%, #111827 55%, #171E36 100%);
+  --gradient-surface: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+
+  /* Typography */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.8125rem;    /* 13px */
+  --text-base: 0.875rem;   /* 14px */
+  --text-md: 0.9375rem;    /* 15px */
+  --text-lg: 1.0625rem;    /* 17px */
+  --text-xl: 1.25rem;      /* 20px */
+  --text-2xl: 1.5rem;      /* 24px */
+  --text-3xl: 1.875rem;    /* 30px */
+  --text-4xl: 2.375rem;    /* 38px */
+  --text-5xl: 3.125rem;    /* 50px */
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+
+  /* Border Radius */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-full: 9999px;
+
+  /* Elevation & Shadows */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06), 0 2px 4px rgba(15, 23, 42, 0.03);
+  --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.08), 0 4px 8px rgba(15, 23, 42, 0.04);
+  --shadow-xl: 0 24px 48px rgba(15, 23, 42, 0.14), 0 8px 16px rgba(15, 23, 42, 0.06);
+  --shadow-primary: 0 6px 20px rgba(99, 91, 255, 0.28);
+  --shadow-ring: 0 0 0 3px rgba(99, 91, 255, 0.18);
+
+  /* Layout */
+  --container-max: 1280px;
+  --nav-height: 68px;
+  --sidebar-width: 256px;
+  --topbar-height: 64px;
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --duration-slow: 360ms;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-header: 40;
+  --z-dropdown: 60;
+  --z-drawer: 80;
+  --z-modal: 100;
+  --z-toast: 120;
+}
