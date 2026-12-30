@@ -34,12 +34,14 @@ function buildSmoothPath(points) {
   return d
 }
 
-export function ExecutionChart({ range = 'Last 7 Days', height = 220 }) {
+export function ExecutionChart({ range = 'Last 7 Days', height = 220, chartData }) {
   const [hoverIdx, setHoverIdx] = useState(null)
-  const data = DATASETS[range] || DATASETS['Last 7 Days']
+  const data = chartData || DATASETS[range] || DATASETS['Last 7 Days']
   const W = 680
   const H = 200
-  const maxVal = 400
+  const rawMax = Math.max(0, ...data.success, ...data.failed, ...data.review)
+  const maxVal = chartData ? Math.max(5, Math.ceil(rawMax / 5) * 5) : 400
+  const yLabels = [maxVal, maxVal * 0.75, maxVal * 0.5, maxVal * 0.25, 0].map(Math.round)
   const stepX = W / (data.labels.length - 1)
 
   const toPoints = arr => arr.map((val, i) => ({
@@ -59,7 +61,7 @@ export function ExecutionChart({ range = 'Last 7 Days', height = 220 }) {
   return (
     <div className="exec-chart-wrap" style={{ height }}>
       <div className="exec-chart-y">
-        <span>400</span><span>300</span><span>200</span><span>100</span><span>0</span>
+        {yLabels.map((label, index) => <span key={index}>{label}</span>)}
       </div>
 
       <svg

@@ -1,45 +1,112 @@
-import React, { useState } from 'react'
-import { ArrowRight, Check, CircleAlert, CreditCard, FileText, ScrollText, ShieldCheck, Sparkles } from 'lucide-react'
-import { Modal, NoticeBanner, StatusPill } from '../../components/ui/Primitives'
+import React, { useEffect, useState } from 'react'
+import { ArrowRight, Check, CircleAlert, FileText, ShieldCheck, Sparkles } from 'lucide-react'
+import { EmptyState, Modal, NoticeBanner, StatusPill } from '../../components/ui/Primitives'
+import { useAuth } from '../../context/AuthContext'
+import { billingApi } from '../../lib/api'
+
+const plans = [
+  { name: 'Starter', description: 'Core workspace plan metadata.' },
+  { name: 'Growth', description: 'Expanded plan metadata for growing teams.' },
+  { name: 'Business', description: 'Higher-tier plan metadata for larger workspaces.' },
+]
 
 export function BillingView() {
-  const [plan, setPlan] = useState(() => window.localStorage.getItem('workforce-ai-plan') || 'Growth')
-  const [cycle, setCycle] = useState('Monthly')
+  const { isAuthenticated, token, user, initializing } = useAuth()
+  const [billing, setBilling] = useState(null)
+  const [loading, setLoading] = useState(() => Boolean(token && initializing))
+  const [savingPlan, setSavingPlan] = useState('')
+  const [savingAction, setSavingAction] = useState('')
+  const [showCancel, setShowCancel] = useState(false)
   const [notice, setNotice] = useState('')
-  const [showPayment, setShowPayment] = useState(false)
+  const [noticeTone, setNoticeTone] = useState('info')
+  const canManageBilling = ['Owner', 'Admin'].includes(user?.role)
 
-  const planPrices = { Starter: cycle === 'Monthly' ? 49 : 39, Growth: cycle === 'Monthly' ? 149 : 119, Business: cycle === 'Monthly' ? 399 : 319 }
-  const limits = { Starter: { tasks: '10,000', agents: '3', storage: '5 GB' }, Growth: { tasks: '100,000', agents: '20', storage: '50 GB' }, Business: { tasks: '500,000', agents: 'Unlimited', storage: '500 GB' } }
-  const usage = [
-    { title: 'Workflow runs', amount: '72,400', limit: limits[plan].tasks, value: 72, cls: '' },
-    { title: 'Active agents', amount: '18', limit: limits[plan].agents, value: plan === 'Business' ? 42 : 90, cls: 'blue' },
-    { title: 'Knowledge storage', amount: '8.2 GB', limit: limits[plan].storage, value: 42, cls: 'green' },
-  ]
-  const invoices = [
-    { id: 'INV-2025-006', date: 'Jun 01, 2025', amount: cycle === 'Monthly' ? '$149.00' : '$1,428.00', status: 'Paid' },
-    { id: 'INV-2025-005', date: 'May 01, 2025', amount: '$149.00', status: 'Paid' },
-    { id: 'INV-2025-004', date: 'Apr 01, 2025', amount: '$149.00', status: 'Paid' },
-  ]
+  useEffect(() => {
+    if (initializing) return
+    if (!isAuthenticated || !token) {
+      setBilling(null)
+      setLoading(false)
+      return
+    }
 
-  const choosePlan = name => {
-    setPlan(name)
-    window.localStorage.setItem('workforce-ai-plan', name)
-    setNotice(`${name} plan selected in this browser. No subscription or payment was changed.`)
+    let active = true
+    setLoading(true)
+    setNotice('')
+    billingApi.overview(token)
+      .then(data => {
+        if (!active) return
+        if (!data?.subscription || !data?.usage || !data?.period) {
+          throw new Error('agent-api returned an invalid billing overview.')
+        }
+        setBilling(data)
+      })
+      .catch(err => {
+        if (active) {
+          setNoticeTone('error')
+          setNotice(err.message || 'Could not load billing information.')
+        }
+      })
+      .finally(() => { if (active) setLoading(false) })
+
+    return () => { active = false }
+  }, [initializing, isAuthenticated, token])
+
+  const updatePlan = async plan => {
+    if (!canManageBilling || !token) return
+    setSavingPlan(plan)
+    try {
+      const subscription = await billingApi.updatePlan(plan, token)
+      setBilling(current => ({ ...current, subscription }))
+      setNoticeTone('success')
+      setNotice(`Workspace plan metadata updated to ${plan}. No payment was processed.`)
+    } catch (err) {
+      setNoticeTone('error')
+      setNotice(err.message || 'Could not update workspace plan.')
+    } finally {
+      setSavingPlan('')
+    }
   }
+
+  const changeSubscriptionStatus = async action => {
+    if (!canManageBilling || !token) return
+    setSavingAction(action)
+    try {
+      const subscription = action === 'cancel'
+        ? await billingApi.cancel(token)
+        : await billingApi.resume(token)
+      setBilling(current => ({ ...current, subscription }))
+      setShowCancel(false)
+      setNoticeTone('success')
+      setNotice(action === 'cancel'
+        ? 'Local subscription status marked canceled. No payment provider was notified.'
+        : 'Local subscription status resumed. No payment provider was notified.')
+    } catch (err) {
+      setNoticeTone('error')
+      setNotice(err.message || `Could not ${action} the subscription status.`)
+    } finally {
+      setSavingAction('')
+    }
+  }
+
+  const usage = billing?.usage
+  const currentPlan = billing?.subscription?.plan
+  const periodStart = billing?.period?.start
+    ? new Date(billing.period.start).toLocaleDateString()
+    : '—'
+  const isCanceled = billing?.subscription?.status === 'Canceled'
 
   return (
     <div style={{ display: 'grid', gap: 18 }}>
       <section className="db-dark-banner">
         <div>
-          <span className="eyebrow dark"><Sparkles size={13} /> Current Workspace Plan</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <h2>{plan} Plan</h2>
-            <StatusPill status="active" label="Active" />
+          <span className="eyebrow dark"><Sparkles size={13} /> Workspace Plan</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <h2>{loading ? 'Loading plan...' : currentPlan ? `${currentPlan} Plan` : 'Billing unavailable'}</h2>
+            {currentPlan && <StatusPill status={isCanceled ? 'pending' : 'active'} label={billing?.subscription?.status || 'Unknown'} />}
           </div>
-          <p>Everything your team needs to build, orchestrate, and scale AI agents.</p>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 14 }}>
-            <strong style={{ fontSize: 38, color: '#fff', letterSpacing: '-0.03em' }}>${planPrices[plan]}</strong>
-            <span style={{ color: '#94A3B8' }}>/ month · Renews Jul 01, 2025</span>
+          <p>Current plan and usage are read from your workspace in agent-api.</p>
+          <div style={{ marginTop: 14, color: '#CBD5E1', fontSize: 13 }}>
+            {billing?.period ? `Usage period starts ${periodStart} (UTC)` : 'Sign in to load billing details.'}
           </div>
         </div>
         <button type="button" className="btn btn-white" onClick={() => document.getElementById('plan-compare')?.scrollIntoView({ behavior: 'smooth' })}>
@@ -47,110 +114,103 @@ export function BillingView() {
         </button>
       </section>
 
-      <NoticeBanner tone="success" message={notice} onDismiss={() => setNotice('')} />
+      <NoticeBanner tone={noticeTone} message={notice} onDismiss={() => setNotice('')} />
 
-      <div className="db-overview-top">
-        <section className="wf-panel db-panel-pad">
-          <div className="wf-panel-head">
-            <div><h3>Usage This Cycle</h3><p>Resets Jul 01, 2025</p></div>
-            <span className="chip">Current Cycle</span>
-          </div>
-          <div style={{ display: 'grid', gap: 18 }}>
-            {usage.map(u => (
-              <div key={u.title}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
-                  <span style={{ color: 'var(--color-heading)', fontWeight: 500 }}>{u.title}</span>
-                  <strong>{u.amount} <small style={{ color: 'var(--color-muted)', fontWeight: 400 }}>/ {u.limit}</small></strong>
-                </div>
-                <div className={`billing-bar ${u.cls}`}><i style={{ width: `${u.value}%` }} /></div>
-                <small style={{ color: 'var(--color-muted)', fontSize: 12 }}>{u.value}% used</small>
-              </div>
+      {isAuthenticated && billing && (
+        <>
+          <div className="db-kpi-grid four">
+            {[
+              ['Workflow runs this month', usage.workflow_runs],
+              ['AI agent runs this month', usage.agent_runs],
+              ['Currently active agents', usage.active_agents],
+              ['Indexed knowledge chunks', usage.indexed_chunks],
+            ].map(([label, amount]) => (
+              <article className="db-kpi-card" key={label}>
+                <div className="db-kpi-top"><span>{label}</span><span className="db-kpi-icon tone-blue"><Check size={16} /></span></div>
+                <div className="db-kpi-value">{Number(amount || 0).toLocaleString()}</div>
+                <div className="db-kpi-delta">{label.includes('this month') ? 'Calendar month · UTC' : 'Current workspace total'}</div>
+              </article>
             ))}
           </div>
-        </section>
 
-        <section className="wf-panel db-panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="wf-panel-head" style={{ marginBottom: 0 }}>
-            <div><h3>Payment Method</h3><p>Recurring billing card</p></div>
-            <button type="button" className="btn btn-secondary btn-xs" onClick={() => setShowPayment(true)}>Update</button>
-          </div>
-          <div style={{ padding: 20, borderRadius: 16, background: 'var(--gradient-dark)', color: '#fff', display: 'grid', gap: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><CreditCard size={20} color="#A5B4FC" /><strong style={{ fontSize: 13, letterSpacing: '0.08em' }}>VISA</strong></div>
-            <strong style={{ fontSize: 19, letterSpacing: '0.12em', fontFamily: 'var(--font-mono)' }}>•••• •••• •••• 4242</strong>
-            <small style={{ color: '#94A3B8' }}>Expires 08/27 · Default payment method</small>
-          </div>
-        </section>
-      </div>
+          <div className="db-overview-top">
+            <section className="wf-panel db-panel-pad">
+              <div className="wf-panel-head">
+                <div><h3>Usage This Month</h3><p>Live counts from organization-scoped records.</p></div>
+                <span className="chip">UTC calendar month</span>
+              </div>
+              <div style={{ display: 'grid', gap: 12 }}>
+                <div className="settings-switch-row"><span><strong>Total executions</strong><small>Agent and workflow runs recorded since {periodStart}.</small></span><strong>{Number(usage.total_runs || 0).toLocaleString()}</strong></div>
+                <div className="settings-switch-row"><span><strong>Knowledge sources</strong><small>Sources stored for this workspace.</small></span><strong>{Number(usage.knowledge_sources || 0).toLocaleString()}</strong></div>
+              </div>
+            </section>
 
-      <section className="wf-panel" style={{ overflow: 'hidden' }}>
-        <div className="wf-panel-head" style={{ padding: '18px 20px', marginBottom: 0, borderBottom: '1px solid var(--color-border-subtle)' }}>
-          <div><h3>Invoices</h3><p>Download receipts and review past charges.</p></div>
-        </div>
-        <div className="wf-table-wrap">
-          <table className="wf-table">
-            <thead><tr><th>Invoice</th><th>Date</th><th>Amount</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {invoices.map(inv => (
-                <tr key={inv.id}>
-                  <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><FileText size={15} color="#635BFF" /><strong>{inv.id}</strong></div></td>
-                  <td>{inv.date}</td>
-                  <td style={{ fontWeight: 600 }}>{inv.amount}</td>
-                  <td><StatusPill status={inv.status} /></td>
-                  <td><button type="button" className="btn btn-ghost btn-xs" onClick={() => setNotice(`${inv.id} is a sample invoice.`)}><ScrollText size={13} /> Download</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+            <section className="wf-panel db-panel-pad" style={{ display: 'grid', alignContent: 'start', gap: 12 }}>
+              <div className="wf-panel-head" style={{ marginBottom: 0 }}>
+                <div><h3>Payment & Invoices</h3><p>Provider-neutral billing mode</p></div>
+                <StatusPill status="pending" label="Not configured" />
+              </div>
+              <p style={{ fontSize: 13, lineHeight: 1.55 }}>No payment processor is connected. Checkout, payment methods, renewal dates, charges, and provider invoices are unavailable.</p>
+              <div className="wf-notice info" style={{ marginBottom: 0 }}><ShieldCheck size={15} /><span>Plan and subscription status below are local workspace metadata; changes do not charge or contact a billing provider.</span></div>
+            </section>
+          </div>
+
+          <section className="wf-panel" style={{ overflow: 'hidden' }}>
+            <div className="wf-panel-head" style={{ padding: '18px 20px', marginBottom: 0, borderBottom: '1px solid var(--color-border-subtle)' }}>
+              <div><h3>Invoices</h3><p>Invoice history becomes available when a billing provider is configured.</p></div>
+            </div>
+            <EmptyState icon={FileText} title="No provider invoices" description="There is no payment provider connected to this workspace." />
+          </section>
+        </>
+      )}
+
+      {!isAuthenticated && !initializing && (
+        <section className="wf-panel db-panel-pad">
+          <p style={{ fontSize: 13.5 }}>Sign in to load your workspace plan and actual usage from agent-api.</p>
+        </section>
+      )}
 
       <section id="plan-compare" style={{ display: 'grid', gap: 18 }}>
         <div className="db-toolbar">
-          <div><h2 style={{ fontSize: 20 }}>Plans for every stage</h2><p style={{ fontSize: 13.5 }}>Choose the capacity that fits your team.</p></div>
-          <div className="wf-tabs">
-            <button type="button" className={cycle === 'Monthly' ? 'selected' : ''} onClick={() => setCycle('Monthly')}>Monthly</button>
-            <button type="button" className={cycle === 'Annual' ? 'selected' : ''} onClick={() => setCycle('Annual')}>Annual <span style={{ color: '#16A34A', fontWeight: 700 }}>-20%</span></button>
-          </div>
+          <div><h2 style={{ fontSize: 20 }}>Workspace plan options</h2><p style={{ fontSize: 13.5 }}>Plan changes update workspace metadata only in provider-neutral mode.</p></div>
         </div>
         <div className="pricing-grid">
-          {[
-            { name: 'Starter', subtitle: 'For getting started', features: ['3 AI agents', '10,000 tasks / month', '5 GB knowledge storage', 'Core integrations'] },
-            { name: 'Growth', subtitle: 'For growing teams', features: ['20 AI agents', '100,000 tasks / month', '50 GB knowledge storage', 'Advanced analytics'], recommended: true },
-            { name: 'Business', subtitle: 'For teams at scale', features: ['Unlimited AI agents', '500,000 tasks / month', '500 GB knowledge storage', 'Priority support'] },
-          ].map(item => (
-            <article key={item.name} className={`price-card ${item.recommended ? 'popular' : ''}`}>
-              {item.recommended && <span className="popular-pill">Most Popular</span>}
+          {plans.map(item => (
+            <article key={item.name} className={`price-card ${currentPlan === item.name ? 'popular' : ''}`}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h3>{item.name}</h3>
-                {plan === item.name && <StatusPill status="active" label="Current" />}
+                {currentPlan === item.name && <StatusPill status="active" label="Current" />}
               </div>
-              <p className="price-audience">{item.subtitle}</p>
-              <div className="price-amount"><strong>${planPrices[item.name]}</strong><span>/mo</span></div>
-              <ul className="price-list">{item.features.map(f => <li key={f}><Check size={15} />{f}</li>)}</ul>
-              <button type="button" className={`btn ${plan === item.name ? 'btn-secondary' : 'btn-primary'}`} disabled={plan === item.name} onClick={() => choosePlan(item.name)}>
-                {plan === item.name ? 'Current plan' : `Choose ${item.name}`}
-              </button>
+              <p className="price-audience">{item.description}</p>
+              <div className="price-amount"><strong>Metadata</strong></div>
+              <p style={{ minHeight: 44, fontSize: 12.5, lineHeight: 1.5 }}>No price or quota is applied because no billing provider is configured.</p>
+              {canManageBilling ? (
+                <button type="button" className={`btn ${currentPlan === item.name ? 'btn-secondary' : 'btn-primary'}`} disabled={currentPlan === item.name || !billing || savingPlan !== '' || isCanceled} onClick={() => updatePlan(item.name)}>
+                  {savingPlan === item.name ? 'Saving...' : currentPlan === item.name ? 'Current plan' : `Set ${item.name} metadata`}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-secondary" disabled>Owner/Admin only</button>
+              )}
             </article>
           ))}
         </div>
+        {canManageBilling && billing && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            {isCanceled
+              ? <button type="button" className="btn btn-primary" disabled={savingAction !== ''} onClick={() => changeSubscriptionStatus('resume')}>{savingAction === 'resume' ? 'Resuming...' : 'Resume local status'}</button>
+              : <button type="button" className="btn btn-danger" disabled={savingAction !== ''} onClick={() => setShowCancel(true)}>{savingAction === 'cancel' ? 'Canceling...' : 'Cancel local status'}</button>}
+          </div>
+        )}
       </section>
 
-      <Modal open={showPayment} onClose={() => setShowPayment(false)} title="Update payment method" subtitle="Securely update the card used for your subscription." icon={CreditCard}>
-        <div style={{ display: 'grid', gap: 14 }}>
-          <div className="wf-field"><span>Card number</span><input className="wf-input" placeholder="•••• •••• •••• ••••" /></div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div className="wf-field"><span>Expiry date</span><input className="wf-input" placeholder="MM / YY" /></div>
-            <div className="wf-field"><span>Security code</span><input className="wf-input" placeholder="CVC" /></div>
-          </div>
-          <div className="wf-notice info" style={{ marginBottom: 0 }}><ShieldCheck size={15} /><span>Payment updates are simulated in this prototype.</span></div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setShowPayment(false)}>Cancel</button>
-            <button type="button" className="btn btn-primary" onClick={() => { setShowPayment(false); setNotice('Payment provider setup is required before updating cards.') }}>Continue</button>
-          </div>
+      <Modal open={showCancel} onClose={() => setShowCancel(false)} title="Cancel local subscription status?" subtitle="This only updates the status stored by agent-api. It will not stop a payment or change access through a payment provider." icon={CircleAlert}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="btn btn-secondary" onClick={() => setShowCancel(false)}>Keep active</button>
+          <button type="button" className="btn btn-danger" disabled={savingAction !== ''} onClick={() => changeSubscriptionStatus('cancel')}>{savingAction === 'cancel' ? 'Canceling...' : 'Confirm status change'}</button>
         </div>
       </Modal>
 
-      <div className="wf-proto-note"><CircleAlert size={15} /><span><strong>Sample billing workspace.</strong> Plan selections are persisted locally in this browser.</span></div>
+      <div className="wf-proto-note"><CircleAlert size={15} /><span><strong>Provider-neutral billing.</strong> The API stores plan and status metadata and reports actual usage; payment processing and invoice generation are not configured.</span></div>
     </div>
   )
 }

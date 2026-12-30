@@ -1,15 +1,17 @@
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
 import {
-  ArrowRight, BookOpen, Bot, CalendarDays, Check, ChevronDown, CircleCheck,
-  CircleHelp, Clock3, Eye, FileText, Headphones, Heart, Mail, MapPin,
-  MessageSquareText, Phone, Plug, ShieldCheck, Sparkles, Target, Workflow, Zap
+  ArrowRight, BookOpen, Bot, CalendarDays, Check, ChevronDown, CircleAlert, CircleCheck,
+  CircleHelp, Clock3, Eye, FileText, Headphones, Heart, Loader2, Mail, MapPin,
+  MessageSquareText, Phone, Plug, ShieldCheck, Sparkles, Target, UsersRound, Workflow, Zap
 } from 'lucide-react'
 import {
   faqQuestions, featureList, integrationCatalog, plans, solutions,
   starterAgents, testimonials, useCases
 } from '../data/platformData'
 import { AnimatedCounter, BrandMark, PageReveal } from '../components/ui/Primitives'
+import { useAuth } from '../context/AuthContext'
+import { authApi } from '../lib/api'
 import { HeroWorkforceVisual } from '../components/ai/HeroWorkforceVisual'
 import { WorkflowDemo } from '../components/ai/WorkflowDemo'
 import { AgentStatusCard } from '../components/ai/AgentStatusCard'
@@ -732,15 +734,53 @@ export function ContactPage() {
 
 export function AccountPage({ mode }) {
   const registering = mode === 'register'
-  const [submitted, setSubmitted] = useState(false)
+  const { register, login, isAuthenticated, user, organization } = useAuth()
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [organizationName, setOrganizationName] = useState('')
+  const [organizationSlug, setOrganizationSlug] = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+
+  const handleSubmit = async e => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      const data = registering
+        ? await register({
+            fullName: fullName.trim(),
+            email: email.trim(),
+            password,
+            organizationName: organizationName.trim(),
+            organizationSlug: organizationSlug.trim() || undefined,
+          })
+        : await login({ email: email.trim(), password })
+      setResult(data)
+      setTimeout(() => {
+        window.location.hash = '/dashboard'
+      }, 650)
+    } catch (err) {
+      setError(err.message || 'Authentication failed. Please check your details.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <section className="mkt-section">
       <div className="mkt-container auth-grid">
         <div className="auth-promo-card">
           <div>
             <span className="wf-brand-mark"><Sparkles size={18} /></span>
-            <h2>{registering ? 'Create Your Account' : 'Welcome Back'}</h2>
-            <p>{registering ? 'Start your free trial and deploy your first AI workforce in minutes.' : 'Sign in to your Workforce AI workspace and monitor your live agents.'}</p>
+            <h2>{registering ? 'Create Your Organization' : 'Welcome Back'}</h2>
+            <p>
+              {registering
+                ? 'Launch a dedicated workspace organization and owner account backed by your live agent-api + Neon Postgres database.'
+                : 'Sign in to your Workforce AI organization to manage agents, workflows, and video AI sessions.'}
+            </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 32 }}>
             <span style={{ width: 52, height: 52, borderRadius: 14, background: 'rgba(99,91,255,0.2)', color: '#A5B4FC', display: 'grid', placeItems: 'center' }}><Bot size={26} /></span>
@@ -752,43 +792,227 @@ export function AccountPage({ mode }) {
           </a>
         </div>
 
-        <form className="auth-form-card" onSubmit={e => { e.preventDefault(); setSubmitted(true) }}>
+        <form className="auth-form-card" onSubmit={handleSubmit}>
           <div>
-            <h1 style={{ fontSize: 28 }}>{registering ? 'Create Account' : 'Sign In'}</h1>
-            <p style={{ marginTop: 4 }}>{registering ? 'Start building your AI workforce today.' : 'Enter your details to continue.'}</p>
+            <h1 style={{ fontSize: 28 }}>{registering ? 'Create Organization & Account' : 'Sign In'}</h1>
+            <p style={{ marginTop: 4 }}>
+              {registering
+                ? 'Provision your workspace and Owner login in one step.'
+                : 'Enter your work email and password to access your workspace.'}
+            </p>
           </div>
-          {submitted ? (
+
+          {error && (
+            <div className="wf-notice error" role="alert" style={{ marginBottom: 0 }}>
+              <CircleAlert size={18} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {result ? (
             <div style={{ display: 'grid', gap: 14 }}>
               <div className="wf-notice success" style={{ marginBottom: 0 }}>
                 <CircleCheck size={18} />
-                <span>{registering ? 'Your account request is ready. Check your email to continue.' : 'Sign-in form submitted successfully.'}</span>
+                <span>
+                  {registering
+                    ? `Organization "${result.organization.name}" created! Redirecting to your workspace...`
+                    : `Welcome back, ${result.user.full_name}! Redirecting to ${result.organization.name}...`}
+                </span>
               </div>
               <a className="btn btn-primary btn-lg" href="#/dashboard">
-                Open dashboard preview <ArrowRight size={16} />
+                Open {result.organization.name} <ArrowRight size={16} />
               </a>
-              <p className="wf-hint" style={{ textAlign: 'center' }}>This preview uses sample workspace data.</p>
             </div>
           ) : (
             <>
-              {registering && <div className="wf-field"><span>Full Name</span><input className="wf-input" required autoComplete="name" placeholder="Your full name" /></div>}
-              <div className="wf-field"><span>Work Email</span><input className="wf-input" required type="email" autoComplete="email" placeholder="Enter your email" /></div>
-              {registering && <div className="wf-field"><span>Company Name</span><input className="wf-input" required autoComplete="organization" placeholder="Your company" /></div>}
-              <div className="wf-field"><span>Password</span><input className="wf-input" required type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength="8" placeholder="Enter your password" /></div>
+              {isAuthenticated && !loading && (
+                <div className="wf-notice info" style={{ marginBottom: 0 }}>
+                  <CircleCheck size={17} />
+                  <span>
+                    Signed in as <strong>{user?.full_name}</strong> ({organization?.name}).{' '}
+                    <a href="#/dashboard" style={{ color: 'var(--color-primary)', fontWeight: 600, textDecoration: 'underline' }}>
+                      Go to workspace
+                    </a>
+                  </span>
+                </div>
+              )}
+
+              {registering && (
+                <div className="wf-field">
+                  <span>Full Name</span>
+                  <input
+                    className="wf-input"
+                    required
+                    minLength="2"
+                    autoComplete="name"
+                    placeholder="Jordan Davis"
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
+                  />
+                </div>
+              )}
+
+              <div className="wf-field">
+                <span>Work Email</span>
+                <input
+                  className="wf-input"
+                  required
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@company.com"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                />
+              </div>
+
+              {registering && (
+                <>
+                  <div className="wf-field">
+                    <span>Organization Name</span>
+                    <input
+                      className="wf-input"
+                      required
+                      minLength="2"
+                      autoComplete="organization"
+                      placeholder="Northstar Studio"
+                      value={organizationName}
+                      onChange={e => setOrganizationName(e.target.value)}
+                    />
+                  </div>
+                  <div className="wf-field">
+                    <span>Workspace URL Slug <small style={{ color: 'var(--color-muted)', fontWeight: 400 }}>(optional)</small></span>
+                    <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--color-border)', borderRadius: 10, overflow: 'hidden', background: 'var(--color-bg)' }}>
+                      <span style={{ padding: '0 10px', fontSize: 12.5, color: 'var(--color-muted)', whiteSpace: 'nowrap' }}>workforce.ai/</span>
+                      <input
+                        className="wf-input"
+                        style={{ border: 0, borderRadius: 0 }}
+                        placeholder={organizationName ? organizationName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : 'northstar-studio'}
+                        value={organizationSlug}
+                        onChange={e => setOrganizationSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="wf-field">
+                <span>Password</span>
+                <input
+                  className="wf-input"
+                  required
+                  type="password"
+                  autoComplete={registering ? 'new-password' : 'current-password'}
+                  minLength={registering ? 8 : 1}
+                  placeholder={registering ? 'At least 8 characters' : 'Enter your password'}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                />
+              </div>
+
               {!registering && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}><input type="checkbox" /> Remember me</label>
                   <a href="#/contact" style={{ color: 'var(--color-primary)', fontWeight: 500 }}>Forgot password?</a>
                 </div>
               )}
-              <button className="btn btn-primary btn-lg" type="submit">
-                {registering ? 'Start Free Trial' : 'Sign In'} <ArrowRight size={16} />
+
+              <button className="btn btn-primary btn-lg" type="submit" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader2 size={17} className="wf-spin" />
+                    {registering ? 'Creating organization...' : 'Signing in...'}
+                  </>
+                ) : (
+                  <>
+                    {registering ? 'Create Organization' : 'Sign In'} <ArrowRight size={16} />
+                  </>
+                )}
               </button>
+
               <p style={{ textAlign: 'center', fontSize: 13.5 }}>
-                {registering ? <>Already have an account? <a href="#/sign-in" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Sign in</a></> : <>Don’t have an account? <a href="#/register" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Create one</a></>}
+                {registering
+                  ? <>Already have an account? <a href="#/sign-in" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Sign in</a></>
+                  : <>Don’t have an organization yet? <a href="#/register" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>Create one</a></>}
               </p>
+
               <p className="wf-hint" style={{ textAlign: 'center' }}>
-                By continuing, you agree to our <a href="#/resources" style={{ textDecoration: 'underline' }}>Terms of Service</a> and <a href="#/resources" style={{ textDecoration: 'underline' }}>Privacy Policy</a>.
+                Connected to <code>agent-api</code> · You can also <a href="#/dashboard" style={{ textDecoration: 'underline' }}>explore the demo workspace</a>.
               </p>
+            </>
+          )}
+        </form>
+      </div>
+    </section>
+  )
+}
+
+export function AcceptInvitationPage() {
+  const inviteToken = new URLSearchParams(window.location.hash.split('?')[1] || '').get('token') || ''
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [accepted, setAccepted] = useState(null)
+
+  const acceptInvitation = async e => {
+    e.preventDefault()
+    setError('')
+    if (!inviteToken) {
+      setError('This invitation link is missing its invite token.')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('The passwords do not match.')
+      return
+    }
+    setLoading(true)
+    try {
+      const member = await authApi.acceptInvitation({ invite_token: inviteToken, password })
+      setAccepted(member)
+    } catch (err) {
+      setError(err.message || 'Could not accept this invitation.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <section className="mkt-section">
+      <div className="mkt-container auth-grid">
+        <div className="auth-promo-card">
+          <div>
+            <span className="wf-brand-mark"><UsersRound size={18} /></span>
+            <h2>Join your team</h2>
+            <p>Set a password to activate your Workforce AI workspace account.</p>
+          </div>
+        </div>
+        <form className="auth-form-card" onSubmit={acceptInvitation}>
+          <div>
+            <h1 style={{ fontSize: 28 }}>Accept Invitation</h1>
+            <p style={{ marginTop: 4 }}>Choose a password for your team account.</p>
+          </div>
+          {error && <div className="wf-notice error" role="alert" style={{ marginBottom: 0 }}><CircleAlert size={18} /><span>{error}</span></div>}
+          {accepted ? (
+            <div style={{ display: 'grid', gap: 14 }}>
+              <div className="wf-notice success" style={{ marginBottom: 0 }}>
+                <CircleCheck size={18} />
+                <span>Welcome, {accepted.full_name}. Your account is ready; sign in with {accepted.email}.</span>
+              </div>
+              <a className="btn btn-primary btn-lg" href="#/sign-in">Go to Sign In <ArrowRight size={16} /></a>
+            </div>
+          ) : (
+            <>
+              <div className="wf-field">
+                <span>Password</span>
+                <input className="wf-input" required type="password" minLength="8" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
+              </div>
+              <div className="wf-field">
+                <span>Confirm password</span>
+                <input className="wf-input" required type="password" minLength="8" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
+              </div>
+              <button className="btn btn-primary btn-lg" type="submit" disabled={loading || !inviteToken}>
+                {loading ? 'Accepting invitation...' : 'Join Workspace'} <ArrowRight size={16} />
+              </button>
             </>
           )}
         </form>
@@ -864,6 +1088,7 @@ export function SiteFooter() {
             <h4>Solutions</h4>
             <a href="#/solutions/ai-receptionist">AI Receptionist</a>
             <a href="#/dashboard/agents">Agent Studio</a>
+            <a href="#/dashboard/video-agents">Video AI Agents</a>
             <a href="#/dashboard/workflows">Workflow Builder</a>
             <a href="#/dashboard/integrations">Integrations</a>
           </div>

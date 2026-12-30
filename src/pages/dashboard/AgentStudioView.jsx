@@ -3,11 +3,13 @@ import { motion } from 'framer-motion'
 import {
   ArrowLeft, ArrowRight, BookOpen, Bot, Check, CircleAlert, CircleCheck,
   Database, FileText, LayoutDashboard, Menu, MessageSquareText, Plug, Plus,
-  ScrollText, Search, Sparkles, Users, Workflow, X, Zap, CircleHelp, ShieldCheck, Globe2
+  ScrollText, Search, Sparkles, Trash2, Users, Workflow, X, Zap, CircleHelp, ShieldCheck, Globe2
 } from 'lucide-react'
 import { agentTemplates } from '../../data/platformData'
+import { API_BASE_URL, agentsApi } from '../../lib/api'
+import { useAuth } from '../../context/AuthContext'
 import { AgentStatusCard } from '../../components/ai/AgentStatusCard'
-import { EmptyState, StatusPill } from '../../components/ui/Primitives'
+import { EmptyState, Skeleton, StatusPill } from '../../components/ui/Primitives'
 
 function AgentFlowBuilder({ nodes, setNodes }) {
   const [selectedId, setSelectedId] = useState('agent')
@@ -104,7 +106,7 @@ function AgentFlowBuilder({ nodes, setNodes }) {
   )
 }
 
-export function AgentCreationPage({ initialName = '', initialRole = 'Customer support', initialInstructions = '', onCancel, onCreate, onNotice }) {
+export function AgentCreationPage({ initialName = '', initialRole = 'Customer support', initialInstructions = '', saving = false, onCancel, onCreate, onNotice }) {
   const [method, setMethod] = useState(initialName ? 'form' : 'choose')
   const [name, setName] = useState(initialName)
   const [description, setDescription] = useState('')
@@ -128,7 +130,20 @@ export function AgentCreationPage({ initialName = '', initialRole = 'Customer su
   const toggleFeature = label => setFeatures(c => ({ ...c, [label]: !c[label] }))
   const submit = e => {
     e.preventDefault()
-    onCreate({ name, description, role: category, provider, model, rolePrompt, instructions: instructions || description, tools, features, examples, workflow: flowNodes })
+    onCreate({
+      name,
+      description,
+      role: category,
+      creationMethod: method === 'flow' ? 'flow' : 'form',
+      provider,
+      model,
+      rolePrompt,
+      instructions: instructions || description,
+      tools,
+      features,
+      examples,
+      workflow: method === 'flow' ? flowNodes : [],
+    })
   }
   const featureLabels = Object.keys(features).filter(label => label !== 'Reflection' && label.toLowerCase().includes(featureSearch.toLowerCase()))
 
@@ -158,7 +173,7 @@ export function AgentCreationPage({ initialName = '', initialRole = 'Customer su
           </button>
         </div>
         <p className="wf-hint" style={{ textAlign: 'center', marginTop: 22 }}>
-          Both options save your agent configuration locally in this workspace.
+          Both options save directly to your organization in <code>agent-api</code> (or locally in demo mode).
         </p>
       </motion.div>
     )
@@ -169,7 +184,7 @@ export function AgentCreationPage({ initialName = '', initialRole = 'Customer su
       <form onSubmit={submit} style={{ display: 'grid', gap: 18 }}>
         <div className="db-toolbar">
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMethod('choose')}><ArrowLeft size={15} /> Choose another method</button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNotice('Agent API details will be available after the backend is connected.')}>&lt;/&gt; Agent API</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNotice(`Live API endpoint: POST ${API_BASE_URL}/agents (Bearer token required)`)}>&lt;/&gt; Agent API</button>
         </div>
         <div className="wf-panel db-panel-pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
           <div className="wf-field"><span>Agent name</span><input className="wf-input" required maxLength="48" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Customer Support Agent" /></div>
@@ -184,7 +199,7 @@ export function AgentCreationPage({ initialName = '', initialRole = 'Customer su
         <AgentFlowBuilder nodes={flowNodes} setNodes={setFlowNodes} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <span className="wf-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CircleAlert size={14} /> Flow order and node settings are saved with this agent.</span>
-          <button type="submit" className="btn btn-primary" disabled={!name.trim() || !description.trim()}><Bot size={16} /> Create Agent from Flow</button>
+          <button type="submit" className="btn btn-primary" disabled={saving || !name.trim() || !description.trim()}><Bot size={16} /> {saving ? 'Creating...' : 'Create Agent from Flow'}</button>
         </div>
       </form>
     )
@@ -284,8 +299,8 @@ export function AgentCreationPage({ initialName = '', initialRole = 'Customer su
             <li style={{ display: 'flex', gap: 10 }}><span className="chip">2</span><div><strong>Connect Tools</strong><p style={{ fontSize: 12 }}>Attach Slack, CRM, or Calendar.</p></div></li>
             <li style={{ display: 'flex', gap: 10 }}><span className="chip">3</span><div><strong>Memory & RAG</strong><p style={{ fontSize: 12 }}>Ground with company docs.</p></div></li>
           </ol>
-          <button type="submit" className="btn btn-primary" disabled={!name.trim() || !instructions.trim()}>
-            <Bot size={16} /> Create Agent
+          <button type="submit" className="btn btn-primary" disabled={saving || !name.trim() || !instructions.trim()}>
+            <Bot size={16} /> {saving ? 'Creating...' : 'Create Agent'}
           </button>
         </aside>
       </div>
@@ -293,7 +308,8 @@ export function AgentCreationPage({ initialName = '', initialRole = 'Customer su
   )
 }
 
-export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotice }) {
+export function AgentsStudioView({ agents, loading = false, onToggle, onUpdate, onDelete, onCreate, onNotice }) {
+  const { isAuthenticated, token } = useAuth()
   const [mode, setMode] = useState('catalog') // 'catalog' | 'templates' | 'editor'
   const [selectedName, setSelectedName] = useState(agents[0]?.name || '')
   const [tab, setTab] = useState('configure')
@@ -306,7 +322,10 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
   const [draft, setDraft] = useState(null)
   const [testInput, setTestInput] = useState('')
   const [testMessages, setTestMessages] = useState([])
+  const [testSending, setTestSending] = useState(false)
   const [testNotice, setTestNotice] = useState('')
+  const [agentRuns, setAgentRuns] = useState([])
+  const [runsLoading, setRunsLoading] = useState(false)
   const [deploymentName, setDeploymentName] = useState('')
   const [personality, setPersonality] = useState('Analytical')
   const [allowedDomains, setAllowedDomains] = useState(['northstar.example'])
@@ -329,6 +348,29 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
     }
   }, [selectedName])
 
+  // Load persisted memory messages & execution logs when editing a live backend agent
+  useEffect(() => {
+    if (mode !== 'editor' || !isAuthenticated || !token || !selected?.id) return
+    let active = true
+    if (tab === 'test' || tab === 'deploy') {
+      agentsApi.messages(selected.id, 'playground', token)
+        .then(rows => {
+          if (active && Array.isArray(rows)) {
+            setTestMessages(rows.map(m => ({ role: m.role === 'assistant' ? 'agent' : 'user', text: m.content })))
+          }
+        })
+        .catch(() => {})
+    }
+    if (tab === 'logs') {
+      setRunsLoading(true)
+      agentsApi.runs(selected.id, token)
+        .then(rows => { if (active && Array.isArray(rows)) setAgentRuns(rows) })
+        .catch(() => {})
+        .finally(() => { if (active) setRunsLoading(false) })
+    }
+    return () => { active = false }
+  }, [mode, tab, selected?.id, isAuthenticated, token])
+
   const openAgent = (agent, nextTab = 'configure') => {
     setSelectedName(agent.name)
     setTab(nextTab)
@@ -341,28 +383,52 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
     if (!draft?.name.trim() || !draft?.instructions.trim()) return
     onUpdate(selected.name, { name: draft.name.trim(), role: draft.role, model: draft.model, instructions: draft.instructions.trim() })
     setSelectedName(draft.name.trim())
-    setTestNotice('Configuration saved in this browser.')
+    setTestNotice('Configuration saved.')
+  }
+
+  const runLiveTurn = async prompt => {
+    setTestMessages(curr => [...curr, { role: 'user', text: prompt }])
+    setTestInput('')
+    if (isAuthenticated && token && selected?.id) {
+      setTestSending(true)
+      try {
+        const res = await agentsApi.chat(selected.id, prompt, 'playground', token)
+        setTestMessages(curr => [...curr, { role: 'agent', text: res.reply, meta: res }])
+        setTestNotice(res.gateway_live
+          ? `Live response (${res.duration_ms}ms · ${res.tokens} tokens · ${res.rag_chunks_used} RAG chunks)`
+          : `Saved run (${res.run_id}) — Neon AI Gateway returned fallback.`)
+      } catch (err) {
+        setTestMessages(curr => [...curr, { role: 'agent', text: `Error: ${err.message}` }])
+      } finally {
+        setTestSending(false)
+      }
+      return
+    }
+    setTestMessages(curr => [
+      ...curr,
+      { role: 'agent', text: `[Simulated preview — ${selected.model || 'gpt-4o-mini'}] Received: "${prompt}". Sign in to execute live via Neon AI Gateway.` },
+    ])
+    setTestNotice('Preview message logged.')
   }
 
   const sendTest = e => {
     e.preventDefault()
-    if (!testInput.trim()) return
-    const prompt = testInput.trim()
-    setTestMessages(curr => [
-      ...curr,
-      { role: 'user', text: prompt },
-      { role: 'agent', text: `[Simulated preview — ${selected.model || 'gpt-4o-mini'}] Received: "${prompt}". Connect a live model provider in Integrations to execute real responses.` },
-    ])
-    setTestInput('')
-    setTestNotice('Preview message logged.')
+    if (!testInput.trim() || testSending) return
+    runLiveTurn(testInput.trim())
   }
 
   const sendDeploymentPreview = e => {
     e.preventDefault()
-    if (!testInput.trim()) return
-    const prompt = testInput.trim()
-    setTestMessages(curr => [...curr, { role: 'user', text: prompt }, { role: 'agent', text: `[Preview only · ${selected.model || 'gpt-4o-mini'}] I received your request: “${prompt}”. Configure a live model provider to test a real response.` }])
-    setTestInput('')
+    if (!testInput.trim() || testSending) return
+    runLiveTurn(testInput.trim())
+  }
+
+  const resetChat = async () => {
+    setTestMessages([])
+    if (isAuthenticated && token && selected?.id) {
+      await agentsApi.clearMessages(selected.id, 'playground', token).catch(() => {})
+      setTestNotice('Playground memory cleared.')
+    }
   }
   const addDeploymentDomain = e => {
     if (e.key !== 'Enter') return
@@ -375,7 +441,7 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
     if (!deploymentName.trim()) { setTestNotice('Add a deployment name before saving.'); return }
     if (!allowAllDomains && allowedDomains.length === 0) { setTestNotice('Add an allowed domain or enable all domains to continue.'); return }
     onUpdate(selected.name, { deployed: true, deployment: { name: deploymentName.trim(), personality, model: selected.model || 'gpt-4o-mini', allowedDomains, allowAllDomains } })
-    setTestNotice('Deployment settings saved in this browser. Connect a runtime to publish your agent.')
+    setTestNotice('Deployment settings saved.')
   }
 
   if (mode === 'templates') {
@@ -457,9 +523,20 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
       <div style={{ display: 'grid', gap: 16 }}>
         <div className="db-toolbar">
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('catalog')}><ArrowLeft size={15} /> Back to My Agents</button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onToggle(selected.name)}>
-            {selected.status === 'Active' ? 'Pause Agent' : 'Activate Agent'}
-          </button>
+          <div className="db-toolbar-group">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onToggle(selected.name)}>
+              {selected.status === 'Active' ? 'Pause Agent' : 'Activate Agent'}
+            </button>
+            {onDelete && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => { onDelete(selected); setMode('catalog') }}
+              >
+                <Trash2 size={14} /> Delete
+              </button>
+            )}
+          </div>
         </div>
 
         <section className="wf-panel" style={{ overflow: 'hidden' }}>
@@ -522,44 +599,67 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
 
             {tab === 'test' && (
               <div style={{ display: 'grid', gap: 16 }}>
-                <div className="wf-notice warning" style={{ marginBottom: 0 }}>
-                  <CircleAlert size={16} />
-                  <span><strong>Preview mode.</strong> Connect a model provider in Integrations for live LLM completions.</span>
+                <div className={`wf-notice ${isAuthenticated && selected?.id ? 'success' : 'warning'}`} style={{ marginBottom: 0 }}>
+                  {isAuthenticated && selected?.id ? <CircleCheck size={16} /> : <CircleAlert size={16} />}
+                  <span style={{ flex: 1 }}>
+                    {isAuthenticated && selected?.id
+                      ? <><strong>Live runtime connected.</strong> Runs <code>POST /agents/{selected.id}/chat</code> with your saved prompt, memory, RAG, and Neon AI Gateway.</>
+                      : <><strong>Preview mode.</strong> Sign in to execute live LLM completions via Neon AI Gateway.</>}
+                  </span>
+                  {testMessages.length > 0 && (
+                    <button type="button" className="btn btn-secondary btn-xs" onClick={resetChat}>Clear memory</button>
+                  )}
                 </div>
-                <div style={{ minHeight: 220, maxHeight: 340, overflowY: 'auto', padding: 16, borderRadius: 14, background: 'var(--color-bg)', border: '1px solid var(--color-border)', display: 'grid', gap: 10, alignContent: 'start' }}>
+                <div style={{ minHeight: 220, maxHeight: 360, overflowY: 'auto', padding: 16, borderRadius: 14, background: 'var(--color-bg)', border: '1px solid var(--color-border)', display: 'grid', gap: 10, alignContent: 'start' }}>
                   {testMessages.length === 0 ? (
-                    <EmptyState icon={MessageSquareText} title="Test Playground" description="Send a sample message below to preview how your agent handles requests." />
+                    <EmptyState icon={MessageSquareText} title="Test Playground" description="Send a message below to test your saved instructions, model, memory, and RAG knowledge." />
                   ) : testMessages.map((m, i) => (
-                    <div key={i} style={{ justifySelf: m.role === 'user' ? 'end' : 'start', maxWidth: '82%', padding: '10px 14px', borderRadius: 12, background: m.role === 'user' ? 'var(--color-primary)' : 'var(--color-card)', color: m.role === 'user' ? '#fff' : 'var(--color-heading)', border: m.role === 'agent' ? '1px solid var(--color-border)' : '0', fontSize: 13.5 }}>
+                    <div key={i} style={{ justifySelf: m.role === 'user' ? 'end' : 'start', maxWidth: '84%', padding: '10px 14px', borderRadius: 12, background: m.role === 'user' ? 'var(--color-primary)' : 'var(--color-card)', color: m.role === 'user' ? '#fff' : 'var(--color-heading)', border: m.role === 'agent' ? '1px solid var(--color-border)' : '0', fontSize: 13.5, whiteSpace: 'pre-wrap' }}>
                       {m.text}
+                      {m.meta && (
+                        <div style={{ marginTop: 6, fontSize: 11, opacity: 0.7 }}>
+                          {m.meta.model} · {m.meta.duration_ms}ms · {m.meta.tokens} tokens · {m.meta.rag_chunks_used} RAG
+                        </div>
+                      )}
                     </div>
                   ))}
+                  {testSending && <Skeleton height={38} width="55%" radius={12} />}
                 </div>
+                {testNotice && <span className="wf-hint" role="status">{testNotice}</span>}
                 <form onSubmit={sendTest} style={{ display: 'flex', gap: 8 }}>
                   <input className="wf-input" value={testInput} onChange={e => setTestInput(e.target.value)} placeholder="Write a test message..." />
-                  <button className="btn btn-primary" type="submit" disabled={!testInput.trim()}>Send <ArrowRight size={15} /></button>
+                  <button className="btn btn-primary" type="submit" disabled={testSending || !testInput.trim()}>{testSending ? 'Running...' : <>Send <ArrowRight size={15} /></>}</button>
                 </form>
               </div>
             )}
 
             {tab === 'logs' && (
               <div style={{ display: 'grid', gap: 10 }}>
-                {[
-                  ['Today, 10:42 AM', 'Inbound request parsed', '0.2s', 'Succeeded'],
-                  ['Today, 10:42 AM', 'Knowledge Base context retrieved', '0.4s', 'Succeeded'],
-                  ['Today, 10:42 AM', 'Response drafted & delivered', '1.1s', 'Succeeded'],
-                ].map(([time, label, dur, st]) => (
-                  <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 14px', borderRadius: 12, background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <ScrollText size={15} color="#635BFF" />
-                      <div><strong style={{ display: 'block', fontSize: 13, color: 'var(--color-heading)' }}>{label}</strong><small style={{ fontSize: 11.5, color: 'var(--color-body)' }}>{time}</small></div>
+                {runsLoading ? (
+                  <><Skeleton height={56} /><Skeleton height={56} /><Skeleton height={56} /></>
+                ) : (isAuthenticated && selected?.id ? agentRuns : []).length > 0 ? (
+                  agentRuns.map(run => (
+                    <div key={run.run_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 14px', borderRadius: 12, background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <ScrollText size={15} color="#635BFF" />
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ display: 'block', fontSize: 13, color: 'var(--color-heading)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{run.input_text || run.trigger}</strong>
+                          <small style={{ fontSize: 11.5, color: 'var(--color-body)' }}>{run.run_id} · {run.trigger} · {new Date(run.created_at).toLocaleString()}</small>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                        <code style={{ fontSize: 12, color: 'var(--color-body)' }}>{run.duration_ms}ms · {run.tokens} tok</code>
+                        <StatusPill status={run.state} />
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <code style={{ fontSize: 12, color: 'var(--color-body)' }}>{dur}</code>
-                      <StatusPill status={st} />
-                    </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <EmptyState
+                    icon={ScrollText}
+                    title={isAuthenticated ? 'No runs logged yet' : 'Live logs available when signed in'}
+                    description={isAuthenticated ? 'Send a message in Test Playground to record your first execution trace.' : 'Sign in to view real Neon Postgres execution logs for this agent.'}
+                  />
+                )}
               </div>
             )}
 
@@ -573,6 +673,13 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
                   <label className="agent-allow-all"><input type="checkbox" checked={allowAllDomains} onChange={e => setAllowAllDomains(e.target.checked)} /><span>Allow all domains <small>Use only when you do not need domain restrictions.</small></span><CircleHelp size={15} /></label>
                   <div className="agent-deploy-checklist"><strong>Ready to preview</strong><span><CircleCheck size={14} /> Agent instructions configured</span><span><CircleCheck size={14} /> Model selected: {selected.model || 'gpt-4o-mini'}</span><span>{allowAllDomains || allowedDomains.length ? <CircleCheck size={14} /> : <CircleAlert size={14} />} {allowAllDomains ? 'All domains allowed' : `${allowedDomains.length} allowed domain${allowedDomains.length === 1 ? '' : 's'}`}</span></div>
                   <div className="agent-deploy-actions"><button type="button" className="btn btn-primary" onClick={saveDeployment}><Zap size={15} /> {selected.deployed ? 'Save deployment settings' : 'Create deployment'}</button>{testNotice && <span role="status">{testNotice}</span>}</div>
+                  {selected?.id && (
+                    <div className="wf-field" style={{ marginTop: 6 }}>
+                      <span>Public Embed API Endpoint</span>
+                      <pre className="video-code-block" style={{ fontSize: 11 }}>{`POST ${API_BASE_URL}/public/agents/${selected.id}/chat
+{ "message": "Hello!", "session_id": "visitor-1" }`}</pre>
+                    </div>
+                  )}
                 </section>
                 <section className="agent-deploy-preview"><div className="agent-preview-banner"><span /><strong>Live Preview</strong><small>Test your agent configuration</small></div><div className="agent-preview-window"><div className="agent-preview-header"><button type="button" aria-label="Back to agent studio" onClick={() => setTab('configure')}><ArrowLeft size={17} /></button><span className="agent-preview-avatar"><Bot size={17} /></span><span><strong>{deploymentName || selected.name}</strong><small>AI Agent · Preview</small></span><i className="agent-preview-online" /></div><div className="agent-preview-messages">{testMessages.length === 0 ? <div className="agent-preview-bubble agent"><span>👋</span> Hi there! How can I help you?</div> : testMessages.map((message, index) => <div key={`deploy-${index}`} className={`agent-preview-bubble ${message.role}`}>{message.text}</div>)}</div><form className="agent-preview-compose" onSubmit={sendDeploymentPreview}><input value={testInput} onChange={e => setTestInput(e.target.value)} placeholder="Type a message to test..." aria-label="Test deployment message" /><button type="submit" aria-label="Send test message" disabled={!testInput.trim()}><ArrowRight size={16} /></button></form><small className="agent-preview-disclaimer">Preview messages are simulated until a model provider is connected.</small></div><div className="agent-preview-security"><ShieldCheck size={15} /><span><strong>Domain protection</strong><small>{allowAllDomains ? 'Any website can use this preview.' : allowedDomains.length ? `Limited to ${allowedDomains.join(', ')}` : 'Add a domain or allow all domains.'}</small></span></div></section>
               </div>
@@ -617,19 +724,33 @@ export function AgentsStudioView({ agents, onToggle, onUpdate, onCreate, onNotic
         </div>
       </div>
 
-      <div className={`agent-card-grid ${layout}`}>
-        {visibleAgents.map(agent => (
-          <AgentStatusCard
-            key={agent.name}
-            agent={agent}
-            onToggle={onToggle}
-            onConfigure={a => openAgent(a, 'configure')}
-            onChat={a => openAgent(a, 'test')}
-          />
-        ))}
-      </div>
+      {loading ? (
+        <div className={`agent-card-grid ${layout}`}>
+          {[1, 2, 3].map(n => (
+            <div key={n} className="wf-panel db-panel-pad" style={{ display: 'grid', gap: 12 }}>
+              <Skeleton height={40} width={40} radius={12} />
+              <Skeleton height={18} width="65%" />
+              <Skeleton height={14} width="100%" />
+              <Skeleton height={14} width="82%" />
+              <Skeleton height={30} width="100%" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className={`agent-card-grid ${layout}`}>
+          {visibleAgents.map(agent => (
+            <AgentStatusCard
+              key={agent.id || agent.name}
+              agent={agent}
+              onToggle={onToggle}
+              onConfigure={a => openAgent(a, 'configure')}
+              onChat={a => openAgent(a, 'test')}
+            />
+          ))}
+        </div>
+      )}
 
-      {visibleAgents.length === 0 && (
+      {!loading && visibleAgents.length === 0 && (
         <div className="wf-panel">
           <EmptyState icon={Bot} title="No agents match these filters" description="Try another search term or create a new agent." action={<button type="button" className="btn btn-primary btn-sm" onClick={() => onCreate()}><Plus size={14} /> Create agent</button>} />
         </div>

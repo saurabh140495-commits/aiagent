@@ -3,19 +3,21 @@ import { MotionConfig, AnimatePresence, motion } from 'framer-motion'
 import { Menu, X } from 'lucide-react'
 import { pages } from './data/platformData'
 import { BrandMark } from './components/ui/Primitives'
+import { useAuth } from './context/AuthContext'
 import {
-  AboutPage, AccountPage, CallToAction, ContactPage, FaqPage,
+  AboutPage, AcceptInvitationPage, AccountPage, CallToAction, ContactPage, FaqPage,
   FeaturesPage, HomePage, NotFoundPage, PricingPage, ReceptionistPage,
   ResourcesPage, SiteFooter, SolutionsPage, UseCasesPage
 } from './pages/MarketingPages'
 import { DashboardShell } from './pages/dashboard/DashboardShell'
 
 function getRoute() {
-  const hash = window.location.hash.replace(/^#/, '')
+  const hash = window.location.hash.replace(/^#/, '').split('?')[0]
   return hash.startsWith('/') ? hash.replace(/\/+$/, '') || '/' : '/'
 }
 
 function App() {
+  const { isAuthenticated, organization } = useAuth()
   const [route, setRoute] = useState(getRoute)
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -69,8 +71,16 @@ function App() {
             </nav>
 
             <div className="mkt-nav-actions">
-              <a className="btn btn-ghost btn-sm" href="#/sign-in">Sign In</a>
-              <a className="btn btn-primary btn-sm" href="#/register">Start Free Trial</a>
+              {isAuthenticated ? (
+                <a className="btn btn-primary btn-sm" href="#/dashboard">
+                  Open {organization?.name ? organization.name.split(' ')[0] : 'Workspace'}
+                </a>
+              ) : (
+                <>
+                  <a className="btn btn-ghost btn-sm" href="#/sign-in">Sign In</a>
+                  <a className="btn btn-primary btn-sm" href="#/register">Start Free Trial</a>
+                </>
+              )}
             </div>
 
             <button
@@ -127,8 +137,9 @@ function App() {
               {route === '/contact' && <ContactPage />}
               {route === '/sign-in' && <AccountPage mode="signin" />}
               {route === '/register' && <AccountPage mode="register" />}
+              {route === '/accept-invite' && <AcceptInvitationPage />}
               {route === '/faq' && <FaqPage />}
-              {!currentPage && route !== '/solutions/ai-receptionist' && <NotFoundPage title={pageTitle} />}
+              {!currentPage && route !== '/solutions/ai-receptionist' && route !== '/accept-invite' && <NotFoundPage title={pageTitle} />}
             </motion.div>
           </AnimatePresence>
         </main>

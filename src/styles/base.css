@@ -788,6 +788,10 @@ img {
   border-radius: var(--radius-sm);
 }
 
+.wf-spin {
+  animation: wf-spin 0.8s linear infinite;
+}
+
 /* ── Modals & Drawers ───────────────────────────────────────── */
 .wf-modal-backdrop {
   position: fixed;
