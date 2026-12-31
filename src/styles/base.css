@@ -111,7 +111,7 @@ img {
   color: #fff;
   display: grid;
   place-items: center;
-  box-shadow: 0 4px 12px rgba(99, 91, 255, 0.28);
+  box-shadow: 0 4px 12px rgba(67, 16, 95, 0.28);
   position: relative;
   overflow: hidden;
   flex-shrink: 0;
@@ -183,12 +183,12 @@ img {
 
 .btn-primary {
   background: var(--color-primary);
-  color: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 4px 14px rgba(99, 91, 255, 0.24);
+  color: #27053A;
+  box-shadow: 0 1px 2px rgba(39, 5, 58, 0.12), 0 8px 22px rgba(231, 75, 39, 0.2);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--color-primary-hover);
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.1), 0 8px 22px rgba(99, 91, 255, 0.34);
+  box-shadow: 0 2px 4px rgba(39, 5, 58, 0.12), 0 8px 22px rgba(231, 75, 39, 0.28);
 }
 
 .btn-dark {
@@ -213,7 +213,7 @@ img {
 }
 
 .btn-outline {
-  background: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.88);
   color: var(--color-heading);
   border-color: var(--color-border-strong);
 }
@@ -304,9 +304,9 @@ img {
 }
 
 .eyebrow.dark {
-  background: rgba(99, 91, 255, 0.16);
-  border-color: rgba(129, 140, 248, 0.35);
-  color: #C7D2FE;
+  background: #EEF1E8;
+  border-color: #DEE3D5;
+  color: var(--color-primary);
 }
 
 .eyebrow-dot {
@@ -549,15 +549,15 @@ img {
 
 /* ── Tone Helpers (Consistent Across Platform) ──────────────── */
 .tone-primary, .tone-violet, .tone-purple {
-  background: rgba(99, 91, 255, 0.1);
-  color: #635BFF;
+  background: rgba(67, 16, 95, 0.1);
+  color: #6B2C91;
 }
 .tone-blue, .tone-secondary {
-  background: rgba(65, 105, 225, 0.1);
+  background: rgba(107, 44, 145, 0.1);
   color: #4169E1;
 }
 .tone-cyan {
-  background: rgba(6, 182, 212, 0.11);
+  background: rgba(166, 107, 194, 0.11);
   color: #0891B2;
 }
 .tone-green, .tone-mint, .tone-success {

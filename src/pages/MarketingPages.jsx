@@ -145,14 +145,14 @@ export function HomePage() {
           >
             <span className="eyebrow dark">
               <span className="eyebrow-dot" />
-              Enterprise Agentic AI Platform
+              AI-FIRST. HUMAN ALWAYS.
             </span>
             <h1 className="hero-title">
-              Build Your AI Workforce.<br />
-              <span className="gradient-text">Automate Everything.</span>
+              Great work.<br />
+              <span className="gradient-text">Happy teams. Better together.</span>
             </h1>
             <p className="hero-subtitle">
-              Create, orchestrate, and govern intelligent AI agents that collaborate across HR, Sales, Support, Finance, and Operations — right alongside your team.
+              One intelligent home for your people, processes, and possibilities. Create and orchestrate AI agents that handle the busywork, while your team focuses on what matters.
             </p>
             <div className="hero-actions">
               <a className="btn btn-primary btn-lg" href="#/register">
