@@ -401,7 +401,13 @@ export function SolutionsPage() {
         eyebrow="Solutions"
         title="AI Solutions for Every Business Team"
         description="Deploy specialized AI agents that solve real business challenges and help your organization get more done."
-        visual={<HeroWorkforceVisual />}
+        visual={
+          <img
+            className="solutions-hero-image"
+            src="/images/solutions-workforce.png"
+            alt="A team collaborating on AI-powered business workflows"
+          />
+        }
       >
         <div className="hero-actions">
           <a className="btn btn-primary btn-lg" href="#/register">Start Free Trial <ArrowRight size={16} /></a>
